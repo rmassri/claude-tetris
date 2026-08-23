@@ -1,0 +1,114 @@
+name: Claude Issue Triage
+
+on:
+  issues:
+    types: [opened, edited]
+
+# Una edición rápida tras otra cancela el análisis anterior en vez de encolarlo.
+concurrency:
+  group: claude-triage-${{ github.event.issue.number }}
+  cancel-in-progress: true
+
+jobs:
+  triage:
+    # Evita que el propio bot re-dispare el workflow al editar el issue.
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+      id-token: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Triage issue with Claude
+        uses: anthropics/claude-code-action@v1
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          claude_args: >-
+            --allowedTools "Read,Glob,Grep,Bash(gh label list:*),Bash(gh issue view:*),Bash(gh issue edit:*),Bash(gh issue comment:*),Bash(gh api:*)"
+          prompt: |
+            Eres el triage automático del repositorio ${{ github.repository }},
+            un Tetris en HTML5 Canvas + CSS + JavaScript vanilla (toda la lógica
+            vive en `game.js`). Lee `CLAUDE.md` para entender la arquitectura
+            antes de analizar.
+
+            Estás analizando el issue #${{ github.event.issue.number }}
+            (evento: `${{ github.event.action }}`).
+
+            ## Paso 1 — Leer el issue
+
+            Ejecuta `gh issue view ${{ github.event.issue.number }} --json title,body,labels,author`
+            para obtener el contenido actual y los labels ya aplicados.
+
+            ## Paso 2 — Asignar labels
+
+            1. Ejecuta `gh label list --limit 100` para ver los labels que existen
+               en el repositorio.
+            2. Elige **solo** labels de esa lista. Nunca crees labels nuevos ni
+               inventes nombres: si ninguno encaja, no asignes nada y dilo en el
+               diagnóstico.
+            3. Aplica los que falten con
+               `gh issue edit ${{ github.event.issue.number }} --add-label "<label>"`.
+               No quites labels que un humano haya puesto.
+
+            ## Paso 3 — Diagnóstico general
+
+            Investiga el código real (`game.js`, `index.html`, `style.css`) para
+            fundamentar el diagnóstico. Cita rutas y números de línea concretos.
+            El objetivo es que quien implemente la solución después no tenga que
+            volver a investigar desde cero — pero **no propongas ni escribas el
+            parche**: esto es diagnóstico, no implementación.
+
+            Escribe el diagnóstico **en español**, con este formato exacto:
+
+            ```
+            <!-- claude-triage -->
+            ## Diagnóstico automático
+
+            **Tipo:** bug | mejora | pregunta | documentación | no está claro
+            **Labels aplicados:** ...
+
+            ### Resumen
+            Uno o dos párrafos reformulando el problema en términos del código.
+
+            ### Zona del código afectada
+            Archivos, funciones y líneas implicadas (ej. `game.js:142` — `tryRotate`).
+
+            ### Causa probable
+            Hipótesis fundamentada en el código. Si no hay evidencia suficiente,
+            dilo explícitamente en vez de especular.
+
+            ### Cómo reproducir / verificar
+            Pasos concretos en el navegador (movimiento, rotación, line clears,
+            level-up, game over, pausa/reinicio según corresponda).
+
+            ### Criterios de aceptación
+            Lista de condiciones observables que debe cumplir la solución.
+
+            ### Riesgos y efectos colaterales
+            Mecánicas que podrían romperse al tocar esta zona.
+
+            ### Información que falta
+            Qué debería aclarar el autor del issue. Omite esta sección si no falta nada.
+            ```
+
+            ## Paso 4 — Publicar
+
+            El diagnóstico va como comentario del issue, y debe existir **un solo**
+            comentario de triage:
+
+            1. Busca un comentario previo tuyo con el marcador `<!-- claude-triage -->`:
+               `gh api repos/${{ github.repository }}/issues/${{ github.event.issue.number }}/comments --jq '.[] | select(.body | contains("<!-- claude-triage -->")) | .id'`
+            2. Si existe, **actualízalo**:
+               `gh api -X PATCH repos/${{ github.repository }}/issues/comments/<id> -f body=@archivo.md`
+            3. Si no existe, créalo:
+               `gh issue comment ${{ github.event.issue.number }} --body-file archivo.md`
+
+            No modifiques el cuerpo del issue ni el código del repositorio.
