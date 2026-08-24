@@ -32,6 +32,37 @@ const PIECE_COUNT = PIECES.length - 1;
 
 const LINE_SCORES = [0, 100, 300, 500, 800];
 
+const SKINS = {
+  retro: {
+    label: 'Retro',
+    bg: '#1a1a25',
+    grid: '#22222e',
+    colors: COLORS,
+    render: 'retro',
+  },
+  neon: {
+    label: 'Neon',
+    bg: '#000000',
+    grid: '#0a2233',
+    colors: [null, '#00e5ff', '#fff700', '#e040fb', '#00ff7f', '#ff1744', '#536dfe', '#ff9100', '#80d8ff'],
+    render: 'neon',
+  },
+  pastel: {
+    label: 'Pastel',
+    bg: '#2a2a35',
+    grid: '#33333f',
+    colors: [null, '#a8e6f0', '#fff2b2', '#e0b8ec', '#bfe6c0', '#f4b8b8', '#b8c2f0', '#ffd7a8', '#d8dee3'],
+    render: 'pastel',
+  },
+  pixel: {
+    label: 'Pixel art',
+    bg: '#1a1a25',
+    grid: '#22222e',
+    colors: COLORS,
+    render: 'pixel',
+  },
+};
+
 const canvas = document.getElementById('board');
 const ctx = canvas.getContext('2d');
 const nextCanvas = document.getElementById('next-canvas');
@@ -43,8 +74,18 @@ const overlay = document.getElementById('overlay');
 const overlayTitle = document.getElementById('overlay-title');
 const overlayScore = document.getElementById('overlay-score');
 const restartBtn = document.getElementById('restart-btn');
+const skinSelect = document.getElementById('skin-select');
 
 let board, current, next, score, lines, level, paused, gameOver, lastTime, dropAccum, dropInterval, animId;
+let currentSkin = SKINS[localStorage.getItem('tetrisSkin')] ? localStorage.getItem('tetrisSkin') : 'retro';
+
+function setSkin(name) {
+  if (!SKINS[name]) return;
+  currentSkin = name;
+  localStorage.setItem('tetrisSkin', name);
+  if (current) draw();
+  if (next) drawNext();
+}
 
 function createBoard() {
   return Array.from({ length: ROWS }, () => new Array(COLS).fill(0));
@@ -160,20 +201,90 @@ function updateHUD() {
   levelEl.textContent = level;
 }
 
-function drawBlock(context, x, y, colorIndex, size, alpha) {
-  if (!colorIndex) return;
-  const color = COLORS[colorIndex];
-  context.globalAlpha = alpha ?? 1;
+function shade(hex, percent) {
+  const num = parseInt(hex.slice(1), 16);
+  const r = Math.min(255, Math.max(0, Math.round(((num >> 16) & 0xff) + 255 * percent)));
+  const g = Math.min(255, Math.max(0, Math.round(((num >> 8) & 0xff) + 255 * percent)));
+  const b = Math.min(255, Math.max(0, Math.round((num & 0xff) + 255 * percent)));
+  return `#${((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1)}`;
+}
+
+function roundedRectPath(context, x, y, w, h, r) {
+  context.beginPath();
+  context.moveTo(x + r, y);
+  context.arcTo(x + w, y, x + w, y + h, r);
+  context.arcTo(x + w, y + h, x, y + h, r);
+  context.arcTo(x, y + h, x, y, r);
+  context.arcTo(x, y, x + w, y, r);
+  context.closePath();
+}
+
+function drawBlockRetro(context, x, y, color, size) {
   context.fillStyle = color;
   context.fillRect(x * size + 1, y * size + 1, size - 2, size - 2);
-  // highlight
   context.fillStyle = 'rgba(255,255,255,0.12)';
   context.fillRect(x * size + 1, y * size + 1, size - 2, 4);
-  context.globalAlpha = 1;
+}
+
+function drawBlockNeon(context, x, y, color, size) {
+  const px = x * size + 1, py = y * size + 1, s = size - 2;
+  context.shadowColor = color;
+  context.shadowBlur = size * 0.6;
+  context.fillStyle = 'rgba(10,10,20,0.85)';
+  context.fillRect(px, py, s, s);
+  context.strokeStyle = color;
+  context.lineWidth = 2;
+  context.strokeRect(px + 1, py + 1, s - 2, s - 2);
+  context.shadowBlur = 0;
+}
+
+function drawBlockPastel(context, x, y, color, size) {
+  const px = x * size + 1, py = y * size + 1, s = size - 2, r = size * 0.25;
+  roundedRectPath(context, px, py, s, s, r);
+  context.fillStyle = color;
+  context.fill();
+  roundedRectPath(context, px + 2, py + 2, s - 4, s * 0.35, r * 0.6);
+  context.fillStyle = 'rgba(255,255,255,0.35)';
+  context.fill();
+}
+
+function drawBlockPixel(context, x, y, color, size) {
+  const px = x * size + 1, py = y * size + 1, s = size - 2;
+  context.fillStyle = color;
+  context.fillRect(px, py, s, s);
+  const dark = shade(color, -0.22);
+  const light = shade(color, 0.22);
+  const cell = s / 4;
+  context.fillStyle = dark;
+  for (let i = 0; i < 4; i++) {
+    for (let j = 0; j < 4; j++) {
+      if ((i + j) % 2 === 0) context.fillRect(px + i * cell, py + j * cell, cell, cell);
+    }
+  }
+  context.fillStyle = light;
+  context.fillRect(px, py, s, 3);
+  context.fillRect(px, py, 3, s);
+}
+
+const BLOCK_RENDERERS = {
+  retro: drawBlockRetro,
+  neon: drawBlockNeon,
+  pastel: drawBlockPastel,
+  pixel: drawBlockPixel,
+};
+
+function drawBlock(context, x, y, colorIndex, size, alpha) {
+  if (!colorIndex) return;
+  const skin = SKINS[currentSkin];
+  const color = skin.colors[colorIndex];
+  context.save();
+  context.globalAlpha = alpha ?? 1;
+  BLOCK_RENDERERS[skin.render](context, x, y, color, size);
+  context.restore();
 }
 
 function drawGrid() {
-  ctx.strokeStyle = '#22222e';
+  ctx.strokeStyle = SKINS[currentSkin].grid;
   ctx.lineWidth = 0.5;
   for (let c = 1; c < COLS; c++) {
     ctx.beginPath();
@@ -191,6 +302,8 @@ function drawGrid() {
 
 function draw() {
   ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = SKINS[currentSkin].bg;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
   drawGrid();
 
   // board
@@ -214,6 +327,8 @@ function draw() {
 function drawNext() {
   const NB = 30;
   nextCtx.clearRect(0, 0, nextCanvas.width, nextCanvas.height);
+  nextCtx.fillStyle = SKINS[currentSkin].bg;
+  nextCtx.fillRect(0, 0, nextCanvas.width, nextCanvas.height);
   const shape = next.shape;
   const offX = Math.floor((4 - shape[0].length) / 2);
   const offY = Math.floor((4 - shape.length) / 2);
@@ -304,5 +419,8 @@ document.addEventListener('keydown', e => {
 });
 
 restartBtn.addEventListener('click', init);
+
+skinSelect.value = currentSkin;
+skinSelect.addEventListener('change', e => setSkin(e.target.value));
 
 init();
