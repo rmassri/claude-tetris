@@ -43,11 +43,74 @@
       </aside>
     </div>
 
+    <div id="start-overlay" class="overlay">
+      <div class="overlay-box">
+        <p id="start-title">TETRIS</p>
+
+        <div class="records-section">
+          <span class="label">TOP 5</span>
+          <table id="start-scores-table" class="scores-table">
+            <thead><tr><th>#</th><th>Nombre</th><th>Puntos</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+
+        <div class="stats-row">
+          <div class="stat-box">
+            <span class="label">MEJOR COMBO</span>
+            <span id="start-best-combo" class="value small">0</span>
+          </div>
+          <div class="stat-box">
+            <span class="label">MÁX. LÍNEAS</span>
+            <span id="start-max-lines" class="value small">0</span>
+          </div>
+        </div>
+
+        <div class="overlay-actions">
+          <button id="start-btn">Jugar</button>
+          <button id="reset-records-btn-start">Borrar récords</button>
+        </div>
+      </div>
+    </div>
+
     <div id="overlay" class="overlay hidden">
       <div class="overlay-box">
         <p id="overlay-title">GAME OVER</p>
         <p id="overlay-score"></p>
-        <button id="restart-btn">Reiniciar</button>
+
+        <div id="overlay-extra">
+          <div id="overlay-newrecord" class="new-record hidden">
+            <label for="player-name">¡Nuevo récord! Ingresa tu nombre:</label>
+            <div class="name-input-row">
+              <input type="text" id="player-name" maxlength="12" placeholder="AAA" autocomplete="off" />
+              <button id="save-score-btn">Guardar</button>
+            </div>
+          </div>
+
+          <div class="records-section">
+            <span class="label">TOP 5</span>
+            <table id="overlay-scores-table" class="scores-table">
+              <thead><tr><th>#</th><th>Nombre</th><th>Puntos</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+
+          <div class="stats-row">
+            <div class="stat-box">
+              <span class="label">MEJOR COMBO</span>
+              <span id="overlay-best-combo" class="value small">0</span>
+            </div>
+            <div class="stat-box">
+              <span class="label">MÁX. LÍNEAS</span>
+              <span id="overlay-max-lines" class="value small">0</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="overlay-actions">
+          <button id="restart-btn">Reiniciar</button>
+          <button id="reset-records-btn">Borrar récords</button>
+        </div>
       </div>
     </div>
   </div>
